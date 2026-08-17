@@ -1,98 +1,147 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { AmbientOrbs, GlassPanel } from '@/components/FlexiGlass';
+import { getAccessToken } from '@/services/auth';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+export default function WelcomeScreen() {
+  const router = useRouter();
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+
+  useEffect(() => {
+    async function checkSession() {
+      const token = await getAccessToken();
+
+      if (token) {
+        router.replace('/(tabs)');
+        return;
+      }
+
+      setIsCheckingSession(false);
+    }
+
+    checkSession();
+  }, [router]);
+
+  if (isCheckingSession) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <LinearGradient colors={['#1a1b1f', '#111214', '#090a0c']} style={styles.loadingScreen}>
+        <AmbientOrbs />
+
+        <Image
+          source={require('../../assets/flexihub/logo-mobile.png')}
+          style={styles.loadingLogo}
+          resizeMode="contain"
+        />
+
+        <ActivityIndicator color="#ffffff" />
+      </LinearGradient>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+    <LinearGradient colors={['#1a1b1f', '#111214', '#090a0c']} style={styles.screen}>
+      <AmbientOrbs />
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+      <View style={styles.brand}>
+        <Image
+          source={require('../../assets/flexihub/logo-mobile.png')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        <Text style={styles.subtitle}>
+          Organize e acompanhe séries, filmes, livros e muito mais em um só lugar.
+        </Text>
+      </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+      <GlassPanel style={styles.card} innerStyle={styles.cardInner}>
+        <Pressable style={styles.primaryButton} onPress={() => router.push('/login')}>
+          <Text style={styles.primaryButtonText}>Entrar</Text>
+        </Pressable>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+        <Pressable style={styles.secondaryButton} onPress={() => router.push('/signup')}>
+          <Text style={styles.secondaryButtonText}>Criar conta</Text>
+        </Pressable>
+      </GlassPanel>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  loadingScreen: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  loadingLogo: {
+    width: 260,
+    height: 100,
+    marginBottom: 24,
+  },
+  screen: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  title: {
-    textAlign: 'center',
+  brand: {
+    width: '100%',
+    alignItems: 'flex-start',
+    marginBottom: 30,
   },
-  code: {
-    textTransform: 'uppercase',
+  logo: {
+    width: 250,
+    height: 66,
+    marginBottom: 14,
+    marginLeft: 0,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  subtitle: {
+    maxWidth: 350,
+    color: 'rgba(255,255,255,0.64)',
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'left',
+  },
+  card: {
+    width: '100%',
+  },
+  cardInner: {
+    padding: 20,
+  },
+  primaryButton: {
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+    marginBottom: 12,
+    shadowColor: '#ffffff',
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  primaryButtonText: {
+    color: '#111214',
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  secondaryButton: {
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.055)',
+  },
+  secondaryButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '900',
   },
 });
