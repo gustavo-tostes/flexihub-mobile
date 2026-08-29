@@ -14,7 +14,7 @@ export type MobileListPreviewItem = {
   media_type: string;
   title: string;
   image: string;
-  season_number: number | null;
+  season_number?: number | null;
 };
 
 export type MobileCustomList = {

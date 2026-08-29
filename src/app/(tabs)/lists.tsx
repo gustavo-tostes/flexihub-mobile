@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Image,
   RefreshControl,
   ScrollView,
@@ -13,10 +15,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AmbientOrbs, GlassPanel, GlassPill } from '@/components/FlexiGlass';
-import { getMobileLists, type MobileCustomList } from '@/services/lists';
 import { resolveImageUrl } from '@/services/home';
+import { getMobileLists, type MobileCustomList } from '@/services/lists';
 
-function formatDate(value?: string | null) {
+function formatDate(value: string | null) {
   if (!value) {
     return 'Sem itens recentes';
   }
@@ -28,49 +30,33 @@ function formatDate(value?: string | null) {
       year: 'numeric',
     }).format(new Date(value));
   } catch {
-    return 'Atualizado recentemente';
+    return 'Atualizada recentemente';
   }
-}
-
-function getItemCountLabel(count: number) {
-  if (count === 0) {
-    return 'Nenhum item';
-  }
-
-  if (count === 1) {
-    return '1 item';
-  }
-
-  return `${count} itens`;
 }
 
 function ListCover({ customList }: { customList: MobileCustomList }) {
-  const coverUrl = resolveImageUrl(customList.image);
-  const previewItems = customList.preview_items.slice(0, 4);
+  const previewItems = customList.preview_items || [];
+  const coverImage = resolveImageUrl(customList.image);
 
   if (previewItems.length >= 2) {
     return (
-      <View style={styles.previewGrid}>
-        {previewItems.map((item) => {
-          const imageUrl = resolveImageUrl(item.image);
-
-          return (
-            <View key={`${item.id}-${item.title}`} style={styles.previewCell}>
-              {imageUrl ? (
-                <Image source={{ uri: imageUrl }} style={styles.previewImage} />
-              ) : (
-                <View style={styles.previewFallback}>
-                  <Ionicons name="albums" size={18} color="rgba(255,255,255,0.55)" />
-                </View>
-              )}
-            </View>
-          );
-        })}
+      <View style={styles.coverGrid}>
+        {previewItems.slice(0, 4).map((item, index) => (
+          <View key={`${item.id}-${index}`} style={styles.coverGridCell}>
+            {item.image ? (
+              <Image source={{ uri: resolveImageUrl(item.image) }} style={styles.coverGridImage} />
+            ) : (
+              <View style={styles.coverPlaceholder}>
+                <Ionicons name="image-outline" size={18} color="rgba(255,255,255,0.42)" />
+              </View>
+            )}
+          </View>
+        ))}
 
         {Array.from({ length: Math.max(0, 4 - previewItems.length) }).map((_, index) => (
-          <View key={`empty-${index}`} style={styles.previewCell}>
-            <View style={styles.previewFallback}>
-              <Ionicons name="albums" size={18} color="rgba(255,255,255,0.28)" />
+          <View key={`empty-${index}`} style={styles.coverGridCell}>
+            <View style={styles.coverPlaceholder}>
+              <Ionicons name="albums-outline" size={18} color="rgba(255,255,255,0.28)" />
             </View>
           </View>
         ))}
@@ -78,17 +64,18 @@ function ListCover({ customList }: { customList: MobileCustomList }) {
     );
   }
 
-  if (coverUrl) {
-    return <Image source={{ uri: coverUrl }} style={styles.singleCover} />;
+  if (coverImage) {
+    return (
+      <View style={styles.coverSingle}>
+        <Image source={{ uri: coverImage }} style={styles.coverSingleImage} />
+      </View>
+    );
   }
 
   return (
-    <LinearGradient
-      colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0.04)']}
-      style={styles.emptyCover}
-    >
-      <Ionicons name="albums" size={34} color="rgba(255,255,255,0.72)" />
-    </LinearGradient>
+    <View style={styles.coverEmpty}>
+      <Ionicons name="albums-outline" size={30} color="rgba(255,255,255,0.58)" />
+    </View>
   );
 }
 
@@ -98,52 +85,59 @@ function ListCard({ customList }: { customList: MobileCustomList }) {
       <View style={styles.listCardContent}>
         <ListCover customList={customList} />
 
-        <View style={styles.listInfo}>
-          <View style={styles.listTitleRow}>
-            <Text numberOfLines={2} style={styles.listTitle}>
-              {customList.name}
-            </Text>
+        <View style={styles.listTextArea}>
+          <View style={styles.listTopRow}>
+            <View style={styles.titleArea}>
+              <Text numberOfLines={1} style={styles.listTitle}>
+                {customList.name}
+              </Text>
 
-            {customList.is_owner ? (
-              <View style={styles.ownerBadge}>
-                <Ionicons name="person" size={11} color="rgba(255,255,255,0.82)" />
-                <Text style={styles.ownerBadgeText}>Sua</Text>
-              </View>
-            ) : null}
+              {!!customList.description && (
+                <Text numberOfLines={2} style={styles.listDescription}>
+                  {customList.description}
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.chevron}>
+              <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.48)" />
+            </View>
           </View>
-
-          {customList.description ? (
-            <Text numberOfLines={2} style={styles.listDescription}>
-              {customList.description}
-            </Text>
-          ) : (
-            <Text numberOfLines={2} style={styles.listDescriptionMuted}>
-              Lista personalizada do FlexiHub.
-            </Text>
-          )}
 
           <View style={styles.metaRow}>
-            <View style={styles.metaItem}>
-              <Ionicons name="layers" size={14} color="rgba(255,255,255,0.58)" />
-              <Text style={styles.metaText}>{getItemCountLabel(customList.item_count)}</Text>
-            </View>
+            <GlassPill style={styles.metaPill}>
+              <View style={styles.metaPillContent}>
+                <Ionicons name="library-outline" size={13} color="rgba(255,255,255,0.72)" />
+                <Text style={styles.metaPillText}>
+                  {customList.item_count} {customList.item_count === 1 ? 'item' : 'itens'}
+                </Text>
+              </View>
+            </GlassPill>
 
-            <View style={styles.metaItem}>
-              <Ionicons name="time" size={14} color="rgba(255,255,255,0.58)" />
-              <Text style={styles.metaText}>{formatDate(customList.last_added_at)}</Text>
-            </View>
+            {customList.collaborators.length > 0 && (
+              <GlassPill style={styles.metaPill}>
+                <View style={styles.metaPillContent}>
+                  <Ionicons name="people-outline" size={13} color="rgba(255,255,255,0.72)" />
+                  <Text style={styles.metaPillText}>
+                    {customList.collaborators.length}
+                  </Text>
+                </View>
+              </GlassPill>
+            )}
+
+            {customList.is_owner && (
+              <GlassPill style={styles.ownerPill}>
+                <View style={styles.metaPillContent}>
+                  <Ionicons name="person-outline" size={13} color="rgba(255,255,255,0.78)" />
+                  <Text style={styles.ownerPillText}>Sua lista</Text>
+                </View>
+              </GlassPill>
+            )}
           </View>
 
-          {customList.collaborators.length > 0 ? (
-            <View style={styles.collabRow}>
-              <Ionicons name="people" size={14} color="rgba(255,255,255,0.58)" />
-              <Text numberOfLines={1} style={styles.collabText}>
-                {customList.collaborators.length === 1
-                  ? '1 colaborador'
-                  : `${customList.collaborators.length} colaboradores`}
-              </Text>
-            </View>
-          ) : null}
+          <Text numberOfLines={1} style={styles.updatedText}>
+            Atualizada em {formatDate(customList.last_added_at)}
+          </Text>
         </View>
       </View>
     </GlassPanel>
@@ -156,21 +150,17 @@ export default function ListsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const totalItems = useMemo(
-    () => lists.reduce((total, customList) => total + customList.item_count, 0),
-    [lists],
-  );
-
-  const loadLists = useCallback(async ({ silent = false } = {}) => {
+  const loadLists = useCallback(async (showRefreshing = false) => {
     try {
-      if (!silent) {
+      if (showRefreshing) {
+        setRefreshing(true);
+      } else {
         setLoading(true);
       }
 
       setError('');
 
       const response = await getMobileLists();
-
       setLists(response.results || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível carregar suas listas.');
@@ -180,328 +170,335 @@ export default function ListsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    loadLists();
-  }, [loadLists]);
-
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    loadLists({ silent: true });
-  }, [loadLists]);
+  useFocusEffect(
+    useCallback(() => {
+      loadLists(false);
+    }, [loadLists]),
+  );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <LinearGradient colors={['#1a1b1f', '#111214', '#090a0c']} style={StyleSheet.absoluteFill} />
+    <View style={styles.screen}>
+      <LinearGradient
+        colors={['#1a1b1f', '#101114', '#08090b']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
       <AmbientOrbs />
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} tintColor="#fff" onRefresh={handleRefresh} />
-        }
-      >
-        <View style={styles.header}>
-          <GlassPill style={styles.headerPill}>
-            <View style={styles.headerPillContent}>
-              <Ionicons name="albums" size={15} color="#fff" />
-              <Text style={styles.headerPillText}>Coleções personalizadas</Text>
+      <SafeAreaView style={styles.safeArea}>
+        <FlatList
+          data={lists}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadLists(true)}
+              tintColor="#ffffff"
+            />
+          }
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <GlassPill style={styles.eyebrowPill}>
+                <View style={styles.eyebrowContent}>
+                  <Ionicons name="albums-outline" size={14} color="rgba(255,255,255,0.8)" />
+                  <Text style={styles.eyebrow}>Suas coleções</Text>
+                </View>
+              </GlassPill>
+
+              <Text style={styles.title}>Listas</Text>
+              <Text style={styles.subtitle}>
+                Organize filmes, séries, livros, jogos e tudo que você acompanha em coleções personalizadas.
+              </Text>
+
+              <GlassPanel style={styles.summaryCard} innerStyle={styles.summaryInner} intensity={24}>
+                <View style={styles.summaryIcon}>
+                  <Ionicons name="sparkles-outline" size={22} color="#ffffff" />
+                </View>
+
+                <View style={styles.summaryTextArea}>
+                  <Text style={styles.summaryTitle}>
+                    {lists.length} {lists.length === 1 ? 'lista criada' : 'listas criadas'}
+                  </Text>
+                  <Text style={styles.summarySubtitle}>
+                    {lists.reduce((total, item) => total + item.item_count, 0)} itens organizados
+                  </Text>
+                </View>
+              </GlassPanel>
             </View>
-          </GlassPill>
-
-          <Text style={styles.title}>Listas</Text>
-          <Text style={styles.subtitle}>
-            Organize séries, filmes, livros, jogos e tudo que você acompanha em coleções próprias.
-          </Text>
-        </View>
-
-        <View style={styles.statsRow}>
-          <GlassPanel style={styles.statCard} innerStyle={styles.statInner} intensity={22}>
-            <Text style={styles.statValue}>{lists.length}</Text>
-            <Text style={styles.statLabel}>{lists.length === 1 ? 'lista' : 'listas'}</Text>
-          </GlassPanel>
-
-          <GlassPanel style={styles.statCard} innerStyle={styles.statInner} intensity={22}>
-            <Text style={styles.statValue}>{totalItems}</Text>
-            <Text style={styles.statLabel}>{totalItems === 1 ? 'item salvo' : 'itens salvos'}</Text>
-          </GlassPanel>
-        </View>
-
-        {loading ? (
-          <GlassPanel style={styles.stateCard} innerStyle={styles.stateInner} intensity={24}>
-            <ActivityIndicator color="#fff" />
-            <Text style={styles.stateTitle}>Carregando suas listas</Text>
-            <Text style={styles.stateText}>Buscando suas coleções no FlexiHub.</Text>
-          </GlassPanel>
-        ) : error ? (
-          <GlassPanel style={styles.stateCard} innerStyle={styles.stateInner} intensity={24}>
-            <Ionicons name="warning" size={32} color="rgba(255,255,255,0.82)" />
-            <Text style={styles.stateTitle}>Não foi possível carregar</Text>
-            <Text style={styles.stateText}>{error}</Text>
-          </GlassPanel>
-        ) : lists.length === 0 ? (
-          <GlassPanel style={styles.stateCard} innerStyle={styles.stateInner} intensity={24}>
-            <Ionicons name="albums-outline" size={36} color="rgba(255,255,255,0.82)" />
-            <Text style={styles.stateTitle}>Nenhuma lista por enquanto</Text>
-            <Text style={styles.stateText}>
-              Quando você criar listas no FlexiHub, elas aparecerão aqui automaticamente.
-            </Text>
-          </GlassPanel>
-        ) : (
-          <View style={styles.listStack}>
-            {lists.map((customList) => (
-              <ListCard key={customList.id} customList={customList} />
-            ))}
-          </View>
-        )}
-
-        <GlassPanel style={styles.noticeCard} innerStyle={styles.noticeInner} intensity={18}>
-          <Ionicons name="construct" size={18} color="rgba(255,255,255,0.78)" />
-          <Text style={styles.noticeText}>
-            Nesta primeira versão mobile, as listas já são carregadas da sua conta. A criação,
-            edição e detalhes entram na próxima etapa.
-          </Text>
-        </GlassPanel>
-      </ScrollView>
-    </SafeAreaView>
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyArea}>
+              {loading ? (
+                <GlassPanel style={styles.stateCard} innerStyle={styles.stateInner} intensity={24}>
+                  <ActivityIndicator color="#ffffff" />
+                  <Text style={styles.stateTitle}>Carregando listas...</Text>
+                </GlassPanel>
+              ) : error ? (
+                <GlassPanel style={styles.stateCard} innerStyle={styles.stateInner} intensity={24}>
+                  <Ionicons name="warning-outline" size={28} color="#ffffff" />
+                  <Text style={styles.stateTitle}>Não foi possível carregar</Text>
+                  <Text style={styles.stateText}>{error}</Text>
+                </GlassPanel>
+              ) : (
+                <GlassPanel style={styles.stateCard} innerStyle={styles.stateInner} intensity={24}>
+                  <Ionicons name="albums-outline" size={32} color="#ffffff" />
+                  <Text style={styles.stateTitle}>Nenhuma lista por aqui</Text>
+                  <Text style={styles.stateText}>
+                    Crie suas listas na versão web por enquanto. Em breve você poderá criar e editar listas direto pelo app.
+                  </Text>
+                </GlassPanel>
+              )}
+            </View>
+          }
+          renderItem={({ item }) => <ListCard customList={item} />}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListFooterComponent={<View style={styles.footerSpace} />}
+        />
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: '#08090b',
+  },
   safeArea: {
     flex: 1,
-    backgroundColor: '#090a0c',
   },
-  scrollContent: {
+  content: {
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 112,
   },
   header: {
-    marginBottom: 22,
+    marginBottom: 18,
   },
-  headerPill: {
+  eyebrowPill: {
     alignSelf: 'flex-start',
     marginBottom: 16,
   },
-  headerPillContent: {
+  eyebrowContent: {
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
-  headerPillText: {
-    color: '#fff',
+  eyebrow: {
+    color: 'rgba(255,255,255,0.78)',
     fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 0.2,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   title: {
-    color: '#fff',
-    fontSize: 42,
-    lineHeight: 46,
+    color: '#ffffff',
+    fontSize: 38,
+    lineHeight: 43,
     fontWeight: '900',
-    letterSpacing: -1.4,
+    letterSpacing: -1.2,
   },
   subtitle: {
-    marginTop: 10,
-    color: 'rgba(255,255,255,0.62)',
+    color: 'rgba(255,255,255,0.64)',
     fontSize: 15,
     lineHeight: 22,
     fontWeight: '600',
+    marginTop: 8,
+    maxWidth: 330,
   },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 18,
+  summaryCard: {
+    marginTop: 20,
+    borderRadius: 28,
   },
-  statCard: {
-    flex: 1,
-    borderRadius: 26,
+  summaryInner: {
+    padding: 16,
   },
-  statInner: {
-    padding: 18,
+  summaryIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 13,
   },
-  statValue: {
-    color: '#fff',
-    fontSize: 28,
+  summaryTextArea: {
+    gap: 3,
+  },
+  summaryTitle: {
+    color: '#ffffff',
+    fontSize: 17,
     fontWeight: '900',
-    letterSpacing: -0.8,
   },
-  statLabel: {
-    marginTop: 3,
-    color: 'rgba(255,255,255,0.56)',
-    fontSize: 12,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  listStack: {
-    gap: 14,
+  summarySubtitle: {
+    color: 'rgba(255,255,255,0.58)',
+    fontSize: 13,
+    fontWeight: '700',
   },
   listCard: {
     borderRadius: 30,
   },
   listCardInner: {
-    padding: 13,
+    padding: 12,
   },
   listCardContent: {
     flexDirection: 'row',
-    gap: 14,
+    gap: 13,
   },
-  singleCover: {
-    width: 104,
-    height: 136,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  emptyCover: {
-    width: 104,
-    height: 136,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-  },
-  previewGrid: {
-    width: 104,
-    height: 136,
+  coverGrid: {
+    width: 92,
+    height: 112,
     borderRadius: 22,
     overflow: 'hidden',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 2,
     backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
   },
-  previewCell: {
-    width: 51,
-    height: 67,
+  coverGridCell: {
+    width: '50%',
+    height: '50%',
     overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.06)',
   },
-  previewImage: {
+  coverGridImage: {
     width: '100%',
     height: '100%',
   },
-  previewFallback: {
+  coverPlaceholder: {
     flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.055)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  listInfo: {
-    flex: 1,
-    paddingVertical: 3,
+  coverSingle: {
+    width: 92,
+    height: 112,
+    borderRadius: 22,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
   },
-  listTitleRow: {
+  coverSingleImage: {
+    width: '100%',
+    height: '100%',
+  },
+  coverEmpty: {
+    width: 92,
+    height: 112,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.075)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listTextArea: {
+    flex: 1,
+    paddingVertical: 4,
+  },
+  listTopRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
     gap: 8,
   },
-  listTitle: {
+  titleArea: {
     flex: 1,
-    color: '#fff',
-    fontSize: 19,
-    lineHeight: 23,
+  },
+  listTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    lineHeight: 22,
     fontWeight: '900',
     letterSpacing: -0.35,
   },
-  ownerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  ownerBadgeText: {
-    color: 'rgba(255,255,255,0.84)',
-    fontSize: 10,
-    fontWeight: '900',
-  },
   listDescription: {
-    marginTop: 7,
-    color: 'rgba(255,255,255,0.62)',
+    color: 'rgba(255,255,255,0.56)',
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
+    marginTop: 4,
   },
-  listDescriptionMuted: {
-    marginTop: 7,
-    color: 'rgba(255,255,255,0.40)',
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  metaRow: {
-    marginTop: 13,
-    gap: 7,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  metaText: {
-    color: 'rgba(255,255,255,0.58)',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  collabRow: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  collabText: {
-    color: 'rgba(255,255,255,0.50)',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  stateCard: {
-    borderRadius: 30,
-    marginTop: 8,
-  },
-  stateInner: {
-    minHeight: 210,
-    padding: 26,
+  chevron: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.07)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 12,
+  },
+  metaPill: {
+    alignSelf: 'flex-start',
+  },
+  metaPillContent: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  metaPillText: {
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  ownerPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  ownerPillText: {
+    color: 'rgba(255,255,255,0.82)',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  updatedText: {
+    color: 'rgba(255,255,255,0.44)',
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 10,
+  },
+  separator: {
+    height: 12,
+  },
+  emptyArea: {
+    paddingTop: 18,
+  },
+  stateCard: {
+    borderRadius: 30,
+  },
+  stateInner: {
+    minHeight: 210,
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
   stateTitle: {
-    marginTop: 14,
-    color: '#fff',
-    fontSize: 19,
+    color: '#ffffff',
+    fontSize: 18,
     fontWeight: '900',
     textAlign: 'center',
   },
   stateText: {
-    marginTop: 8,
     color: 'rgba(255,255,255,0.58)',
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '600',
     textAlign: 'center',
   },
-  noticeCard: {
-    marginTop: 18,
-    borderRadius: 26,
-  },
-  noticeInner: {
-    padding: 16,
-    flexDirection: 'row',
-    gap: 11,
-    alignItems: 'flex-start',
-  },
-  noticeText: {
-    flex: 1,
-    color: 'rgba(255,255,255,0.56)',
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '700',
+  footerSpace: {
+    height: 20,
   },
 });
